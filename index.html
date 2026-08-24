@@ -85,7 +85,7 @@ footer{margin-top:2.4rem;font-size:.8rem;color:var(--muted);text-align:center;te
 <div id="boot">
   <h1>MobilBudget — Umfrage</h1>
   <p>Die Umfrage wird geladen …</p>
-  <noscript><p><b>In dieser Ansicht ist JavaScript abgeschaltet.</b> Bitte die Datei in einem Browser öffnen (Chrome, Safari, Firefox), dann startet die Umfrage.</p></noscript>
+  <noscript><p><b>In dieser Ansicht ist JavaScript abgeschaltet.</b> Bitte die Seite in einem Browser öffnen (Chrome, Safari, Firefox), dann startet die Umfrage.</p></noscript>
 </div>
 <div id="app"></div>
 <script>
@@ -93,6 +93,7 @@ var IMG={"wallet": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEB
 try {
 
 
+var ENDPOINT = 'https://script.google.com/macros/s/AKfycbwyNYnC7HXb1NZdwr430-QxLycIutQZ31BAo65l0Omcb5BKbxPwPGVIaC7eL6WvbtaTOQ/exec';
 var MAIL = 'nilskuehner@web.de';
 var WA = '';  // WhatsApp-Nummer im Format 4915112345678 — leer lassen, dann kein WhatsApp-Knopf
 
@@ -172,8 +173,8 @@ function renderSurvey(){
   });
 
   h += '<div class="panel"><h2>Absenden</h2>'
-    + '<p id="sub-note">Danach kannst du deine Antworten per WhatsApp, E-Mail oder als kopierten Text weitergeben.</p>'
-    + '<button class="cta" id="send" type="button">Weiter zum Abschicken</button>'
+    + '<p id="sub-note">Ein Tipp auf Absenden — mehr ist nicht nötig.</p>'
+    + '<button class="cta" id="send" type="button">Antworten absenden</button>'
     + '<div class="said" id="said"></div>'
     + '</div>'
     + '<footer>MobilBudget · Hausarbeit DSI-4-01 · Hochschule RheinMain</footer></div>';
@@ -235,15 +236,48 @@ function send(){
     if (first) first.scrollIntoView({behavior:'smooth', block:'center'});
     return;
   }
-  renderSend();
-  window.scrollTo(0, 0);
+  var btn = document.getElementById('send');
+  btn.disabled = true;
+  said.className = 'said';
+  said.textContent = 'Wird gesendet …';
+
+  var done = false;
+  var timer = setTimeout(function(){ if (!done){ done = true; renderSend(); window.scrollTo(0,0); } }, 12000);
+
+  fetch(ENDPOINT, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(state.answers)
+  }).then(function(){
+    if (done) return;
+    done = true; clearTimeout(timer);
+    state.sent = true; store(state);
+    renderThanks(); window.scrollTo(0, 0);
+  }).catch(function(){
+    if (done) return;
+    done = true; clearTimeout(timer);
+    renderSend(); window.scrollTo(0, 0);
+  });
+}
+
+function renderThanks(){
+  root.innerHTML = '<div class="wrap"><header><p class="eyebrow">Hochschule RheinMain · Mobilitätsmanagement</p>'
+    + '<h1>Danke dir</h1>'
+    + '<p>Deine Antworten sind angekommen und fließen in meine Hausarbeit ein. Du musst nichts weiter tun.</p></header>'
+    + '<div class="panel"><h2>Noch jemand?</h2><p>Wenn jemand anderes an diesem Gerät mitmachen möchte, hier ein leeres Formular öffnen.</p>'
+    + '<button class="ghost" id="again" type="button">Neue Antwort ausfüllen</button></div>'
+    + '<footer>MobilBudget · Hausarbeit DSI-4-01 · Hochschule RheinMain</footer></div>';
+  document.getElementById('again').addEventListener('click', function(){
+    state = { answers: {} }; store(state); renderSurvey(); window.scrollTo(0, 0);
+  });
 }
 
 function renderSend(){
   var txt = asText(state.answers);
-  var h = '<div class="wrap"><header><p class="eyebrow">Fast geschafft</p>'
-    + '<h1>Antworten abschicken</h1>'
-    + '<p>Alle 15 Fragen sind beantwortet. Jetzt einmal weiterleiten — such dir aus, wie.</p></header>'
+  var h = '<div class="wrap"><header><p class="eyebrow">Kleines Problem</p>'
+    + '<h1>Senden hat nicht geklappt</h1>'
+    + '<p>Deine Antworten konnten nicht automatisch übermittelt werden — vielleicht ist die Verbindung weg. Schick sie mir bitte auf einem dieser Wege, dann geht nichts verloren.</p></header>'
     + '<div class="panel"><h2>Weg wählen</h2>';
   if (WA) h += '<button class="cta" id="wa" type="button">Per WhatsApp senden</button><div style="height:.6rem"></div>';
   h += '<button class="' + (WA ? 'ghost' : 'cta') + '" id="mail" type="button">Per E-Mail senden</button>'
